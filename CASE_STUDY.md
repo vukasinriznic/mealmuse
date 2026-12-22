@@ -2,7 +2,7 @@
 
 Facts for a portfolio write-up. Everything below was checked against the code in this repository. Items marked `TODO(author)` are things only the author knows and must be filled in or deleted before publishing.
 
-Live demo: https://mealmuserecipe.vercel.app. Source: https://github.com/vukasinriznic/mealmuse. See [README.md](README.md) for setup and the full API table.
+Live demo: https://mealmuserecipe.vercel.app. Source: https://github.com/vukasinriznic/mealmuse. See [README.md](README.md) for setup and the full API table. Diagrams: [docs/architecture.svg](docs/architecture.svg), [docs/er-diagram.svg](docs/er-diagram.svg).
 
 ## Problem
 
@@ -20,13 +20,13 @@ TODO(author): one sentence on why you built it (personal need, learning goal, ta
 
 ## Database schema
 
-Three tables, two migrations (`init`, then `add_recipe_info_to_mealplan`).
+Three tables, three migrations (`init`, `add_recipe_info_to_mealplan`, `favorite_unique_user_recipe`).
 
 | Table | Columns | Relations |
 |---|---|---|
 | `User` | `id`, `email` (unique), `password` (bcrypt hash), `name`, `createdAt`, `updatedAt` | has many `MealPlan`, has many `Favorite` |
 | `MealPlan` | `id`, `userId`, `date`, `mealType`, `recipeId`, `recipeTitle`, `recipeImage`, `createdAt` | belongs to `User` (`ON DELETE RESTRICT`) |
-| `Favorite` | `id`, `userId`, `recipeId`, `createdAt` | belongs to `User` (`ON DELETE RESTRICT`) |
+| `Favorite` | `id`, `userId`, `recipeId`, `createdAt`; unique `(userId, recipeId)` | belongs to `User` (`ON DELETE RESTRICT`) |
 
 `recipeId` is a Spoonacular ID, not a foreign key. `recipeTitle` and `recipeImage` exist but no code uses them.
 
@@ -78,11 +78,15 @@ The "alternative" in each item is the obvious option that was not taken. TODO(au
 
 ## Defects found while adding tests and validation
 
-All fixed in this repository, each checked by tests or, for the schema, by `prisma migrate diff`:
+Each was reproduced by a failing test (or, for the schema, by `prisma migrate diff`) before it was fixed:
 
-- `schema.prisma` was missing two columns that the migration history had already created, so `prisma migrate dev` would have generated a migration dropping them. Confirmed with `prisma migrate diff` (it produced `DROP COLUMN` before the fix and "No difference detected" after).
+- `schema.prisma` was missing two columns that the migration history had already created, so `prisma migrate dev` would have generated a migration dropping them. `prisma migrate diff` produced `DROP COLUMN` before the fix and "No difference detected" after.
 - When Spoonacular's quota was exhausted, its error body was returned to the client with HTTP 200, which the UI showed as an empty list. It now returns 429.
-- Missing or malformed input (an invalid meal plan date, a non-numeric id, an object in place of an email string) was not rejected up front and went on to Prisma. These now return `400` with the failing field. The same class of problem remains on the favorites toggle: a missing or non-numeric `recipeId` still returns `500`.
+- Missing or malformed input was not rejected up front and went on to Prisma: an invalid meal plan date, a non-numeric id, an object in place of an email string, and on the favorites toggle an empty body or `recipeId: "abc"` (both returned `500`). All now return `400` with the failing field.
+- The recipe `:id` route interpolated whatever string it received into the Spoonacular URL. It now accepts only positive integers.
+- `Favorite` had no uniqueness on `(userId, recipeId)`. Eight concurrent toggles for the same recipe left 4 rows in the test database in one run. A unique index fixes it; the repository contains the migration, which also deletes existing duplicates.
+
+**Not yet true in production:** the unique-index migration has been verified only on local scratch and test databases. It has not been applied to the live database; that needs a duplicate check first (the query is in the README).
 
 Already correct and unchanged: deleting a meal plan entry checks that it belongs to the caller.
 
@@ -93,8 +97,8 @@ As of this repository state:
 | Fact | Value |
 |---|---|
 | HTTP routes | 10 (9 under `/api` plus `/health`) |
-| Tables / migrations | 3 / 2 |
-| Server integration tests | 70 in 6 files, run against PostgreSQL |
+| Tables / migrations | 3 / 3 (the third is not yet applied to production) |
+| Server integration tests | 98 in 7 files, run against PostgreSQL |
 | Client tests | 0 |
 | Retry schedule for cold start | 6 retries, about 55 s total |
 | Measured cold start | about 25 to 50 s (Render free plan) |
@@ -106,8 +110,8 @@ TODO(author), only if you can measure or state them truthfully: number of regist
 ## What I would do differently
 
 - Cache Spoonacular responses (or snapshot title, image and ingredients on first use) so the quota is not spent on repeat views. Not implemented.
-- Add a unique constraint on `Favorite(userId, recipeId)`. It needs a migration that first removes duplicates, so production data has to be checked before it ships. Not implemented.
+- Apply the `Favorite` unique migration to production once the duplicate check is done.
 - Keep the Render service warm differently, or choose a host without sleeping, instead of retrying on the client.
 - Replace the token in `localStorage` with an httpOnly cookie and add refresh or revocation; add rate limiting on login and register.
-- Validate the remaining inputs (favorites toggle, search parameters) and add client tests, starting with the retry interceptor.
+- Add client tests, starting with the retry interceptor, and email verification.
 - Handle units in the shopping list instead of summing amounts by ingredient name.

@@ -63,6 +63,8 @@ mealmuse/
 
 ## Data model
 
+Diagram images for slides or a portfolio site: [`docs/architecture.svg`](docs/architecture.svg) and [`docs/er-diagram.svg`](docs/er-diagram.svg).
+
 ```mermaid
 erDiagram
     User ||--o{ MealPlan : has
@@ -97,21 +99,22 @@ Notes:
 - `recipeId` is an ID from Spoonacular, not a foreign key to a local table.
 - `mealType` is stored as a string. The API accepts only `Breakfast`, `Lunch` or `Dinner` (enforced by request validation, not by a database constraint).
 - Foreign keys are `ON DELETE RESTRICT`. There is no endpoint that deletes users.
+- `Favorite` has a unique index on `(userId, recipeId)`, added by migration `20261222120000_favorite_unique_user_recipe`. That migration first deletes duplicate rows (keeping the lowest `id`), so it must be applied to a production database deliberately; see [Deployment](#deployment).
 - `MealPlan` also has `recipeTitle` and `recipeImage` (text, default empty), added by the second migration. They are declared in `schema.prisma` so the schema matches the migrations, but no code reads or writes them yet.
 
 ## API
 
-All routes are mounted in `server/src/app.ts`. "Auth" means an `Authorization: Bearer <token>` header is required. Request bodies, query strings and ids on the auth and meal plan routes are validated with Zod and rejected with `400 { message, errors: [{ path, message }] }`.
+All routes are mounted in `server/src/app.ts`. "Auth" means an `Authorization: Bearer <token>` header is required. Request bodies, query strings and ids on the auth, recipe and meal plan routes are validated with Zod and rejected with `400 { message, errors: [{ path, message }] }`.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/health` | No | Liveness check, returns `{ status }`. |
 | POST | `/api/auth/register` | No | Body `{ email, password, name }`: valid email, password 8 to 72 characters, name 1 to 100 characters. Returns `201 { token, user }`, `400` if validation fails or the email is already registered. |
 | POST | `/api/auth/login` | No | Body `{ email, password }` (non-empty strings). Returns `{ token, user }`, or `400 Invalid credentials`. |
-| GET | `/api/recipes/search` | No | Proxies Spoonacular `complexSearch`. Query: `query`, `cuisine`, `diet`, `number` (default 12). Upstream quota exhaustion returns `429`, other upstream failures `500`. |
-| GET | `/api/recipes/:id` | No | Proxies Spoonacular recipe information for one recipe ID. `404` if Spoonacular does not know it, `429` on quota exhaustion. |
+| GET | `/api/recipes/search` | No | Proxies Spoonacular `complexSearch`. Optional query: `query`, `cuisine`, `diet` (up to 100 characters each, empty allowed), `number` (integer 1 to 100, default 12). Upstream quota exhaustion returns `429`, other upstream failures `500`. |
+| GET | `/api/recipes/:id` | No | Proxies Spoonacular recipe information. `id` must be a positive integer (`400` otherwise). `404` if Spoonacular does not know it, `429` on quota exhaustion. |
 | GET | `/api/recipes/favorites/list` | Yes | Current user's favorites, newest first. |
-| POST | `/api/recipes/favorites/toggle` | Yes | Body `{ recipeId }`. Adds the favorite (`201`) or removes it if it exists. |
+| POST | `/api/recipes/favorites/toggle` | Yes | Body `{ recipeId }` (positive integer, `400` otherwise). Adds the favorite (`201`) or removes it if it exists. |
 | GET | `/api/mealplan` | Yes | Current user's entries between query params `startDate` and `endDate` (both required, ISO 8601), ordered by date. |
 | POST | `/api/mealplan` | Yes | Body `{ date, mealType, recipeId }`: ISO 8601 date, `Breakfast` / `Lunch` / `Dinner`, positive integer. Creates an entry (`201`). |
 | DELETE | `/api/mealplan/:id` | Yes | Deletes an entry. `id` must be a positive integer (`400` otherwise). Returns `404` if it does not exist or belongs to another user. |
@@ -194,7 +197,7 @@ npm test
 - `npm test` applies the migrations to the test database and truncates all tables before every test. It refuses to start if the database name does not contain `test`.
 - The Express `app` is imported directly (`server/src/app.ts`), so no port is opened.
 - The only mock is the HTTP boundary to Spoonacular (global `fetch`). Everything else, including Prisma and bcrypt, is real.
-- Covered: register and login (duplicate email, wrong password, no account enumeration), JWT claims, expiry and forged tokens, protected routes with and without a token, meal plan create/read/delete and isolation between users, favorites toggle, input validation for auth and meal plan, and Spoonacular error mapping.
+- Covered: register and login (duplicate email, wrong password, no account enumeration), JWT claims, expiry and forged tokens, protected routes with and without a token, meal plan create/read/delete and isolation between users, favorites toggle and uniqueness under concurrent requests, input validation for auth, recipes and meal plan, and Spoonacular error mapping.
 - Not covered: the React client, and the cold-start retry logic in `client/src/services/api.ts`.
 
 ## Continuous integration
@@ -214,7 +217,13 @@ What the repository confirms:
 - **Environment variables on the server:** `DATABASE_URL`, `JWT_SECRET`, `SPOONACULAR_API_KEY`, optionally `PORT`.
 - **CORS:** allowed origins are hard-coded in `server/src/app.ts`. A new frontend domain requires a code change and redeploy.
 
-CI does not deploy anything. Deployments are triggered by the hosting platforms.
+CI does not deploy anything and does not touch the production database. Deployments are triggered by the hosting platforms.
+
+Schema changes reach a database through `npx prisma migrate deploy`. For the live database that is a deliberate manual step; the `Favorite` unique migration deletes duplicate rows, so check for them first:
+
+```sql
+SELECT "userId", "recipeId", COUNT(*) FROM "Favorite" GROUP BY 1, 2 HAVING COUNT(*) > 1;
+```
 
 ## Cold-start handling
 
@@ -244,8 +253,8 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 
 - **No client tests.** Only the server has automated tests. The cold-start retry in `client/src/services/api.ts` is not covered by any test.
 - **Docker setup relies on CI for verification.** The compose stack has not been run with Docker on the author's machine; the `docker` CI job is the check. Locally, the production image's steps (production-only install, `prisma generate`, `migrate deploy`, start from `dist/`) were reproduced without a container.
-- **Validation is partial.** Auth and meal plan inputs are validated. `POST /api/recipes/favorites/toggle` and the Spoonacular query parameters (`number`, `query`, `cuisine`, `diet`) are not, so a missing or non-numeric `recipeId` there still ends in `500`. There is no rate limiting on login or register.
-- **Favorites are not unique per user and recipe.** There is no unique constraint on `(userId, recipeId)`, so concurrent toggles could create duplicate rows. Adding one needs a migration that first removes duplicates from the production database.
+- **Validation covers the HTTP inputs only.** There is no rate limiting on login or register, and no email verification, so any well-formed email can be registered.
+- **The favorites unique index is not applied to production yet.** The migration is in the repository and verified on a scratch database seeded with duplicates, but production still needs the duplicate check and the migration to be run by the owner. Until then the live database has no such constraint.
 - **Unused columns.** `MealPlan.recipeTitle` and `MealPlan.recipeImage` exist in the database and schema but no code uses them.
 - **Shopping list.** Checked state is stored in `localStorage` under the ingredient name, shared by every account on that browser. Ingredient amounts are summed without unit conversion.
 - **Auth.** No token refresh, no automatic logout on `401`, and no password reset or email verification.
@@ -254,8 +263,8 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 
 ### Possible improvements
 
-- Add a unique index on `Favorite(userId, recipeId)` after checking production data for duplicates.
-- Validate the remaining inputs (favorites toggle, search parameters) and add rate limiting on the auth routes.
+- Apply the `Favorite` unique migration to production after checking it for duplicates.
+- Add rate limiting on the auth routes and email verification.
 - Cache Spoonacular responses (for example recipe details by ID) so repeat views do not spend quota. This is a proposal only and is not implemented.
 - Add client tests, starting with the retry interceptor.
 
