@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isAxiosError } from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { registerUser } from '../services/api';
 import { useAuth } from '../context/authContext';
@@ -22,7 +23,13 @@ const RegisterPage = () => {
       toast.success('Account created!');
       navigate('/recipes');
     } catch (error) {
-      toast.error('Registration failed. Try again.');
+      if (isAxiosError(error) && error.response?.data?.message) {
+        toast.error(error.response.data.message);
+      } else if (isAxiosError(error) && !error.response) {
+        toast.error('Cannot reach the server. Please try again in a minute.');
+      } else {
+        toast.error('Registration failed. Try again.');
+      }
     } finally {
       setLoading(false);
     }
