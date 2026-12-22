@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const SPOONACULAR_API_KEY = process.env.SPOONACULAR_API_KEY;
@@ -79,6 +79,10 @@ export const toggleFavorite = async (req: AuthRequest, res: Response) => {
 
     res.status(201).json(favorite);
   } catch (error) {
+    // A concurrent request inserted the same favorite first (unique constraint on userId + recipeId).
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return res.json({ message: 'Already in favorites' });
+    }
     res.status(500).json({ message: 'Server error' });
   }
 };

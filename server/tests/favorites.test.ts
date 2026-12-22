@@ -48,3 +48,23 @@ describe('favorites toggle', () => {
     expect(await prisma.favorite.count()).toBe(2);
   });
 });
+
+describe('favorites uniqueness', () => {
+  it('never stores more than one row per (user, recipe), even for concurrent toggles', async () => {
+    const { token, user } = await registerUser();
+
+    const responses = await Promise.all(Array.from({ length: 8 }, () => toggle(token, 42)));
+
+    expect(responses.every((r) => r.status < 500)).toBe(true);
+    expect(await prisma.favorite.count({ where: { userId: user.id, recipeId: 42 } })).toBeLessThanOrEqual(1);
+  });
+
+  it('rejects a duplicate row at the database level', async () => {
+    const { user } = await registerUser();
+    await prisma.favorite.create({ data: { userId: user.id, recipeId: 7 } });
+
+    await expect(prisma.favorite.create({ data: { userId: user.id, recipeId: 7 } })).rejects.toMatchObject({
+      code: 'P2002',
+    });
+  });
+});
