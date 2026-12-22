@@ -20,7 +20,7 @@ const LoginPage = () => {
       login(res.data.token, res.data.user);
       toast.success('Welcome back!');
       navigate('/recipes');
-    } catch (error) {
+    } catch {
       toast.error('Invalid email or password');
     } finally {
       setLoading(false);
