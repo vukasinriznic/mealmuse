@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">MealMuse architecture</title>
+  <desc id="d">A React single-page app on Vercel calls an Express API on Render over HTTPS with a JWT. The API reads and writes PostgreSQL through Prisma and calls the Spoonacular API with a server-side key.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="920" height="340" fill="#ffffff"/>
+
+  <g stroke="#1e293b" stroke-width="1.5">
+    <rect x="30" y="115" width="210" height="110" rx="10" fill="#e0f2fe"/>
+    <rect x="345" y="105" width="240" height="130" rx="10" fill="#dcfce7"/>
+    <rect x="700" y="30" width="190" height="100" rx="10" fill="#ede9fe"/>
+    <rect x="700" y="210" width="190" height="100" rx="10" fill="#fef3c7"/>
+  </g>
+
+  <g fill="#0f172a" text-anchor="middle">
+    <text x="135" y="150" font-size="17" font-weight="700">React SPA</text>
+    <text x="135" y="174" font-size="13">Vite, TypeScript, Tailwind</text>
+    <text x="135" y="194" font-size="13">Axios retry on cold start</text>
+    <text x="135" y="214" font-size="12" fill="#475569">hosted on Vercel</text>
+
+    <text x="465" y="140" font-size="17" font-weight="700">Express API</text>
+    <text x="465" y="164" font-size="13">Node.js, TypeScript</text>
+    <text x="465" y="184" font-size="13">JWT auth, Zod validation</text>
+    <text x="465" y="204" font-size="13">/api/auth, /recipes, /mealplan</text>
+    <text x="465" y="224" font-size="12" fill="#475569">hosted on Render (free plan)</text>
+
+    <text x="795" y="70" font-size="17" font-weight="700">PostgreSQL</text>
+    <text x="795" y="94" font-size="13">User, MealPlan, Favorite</text>
+    <text x="795" y="114" font-size="12" fill="#475569">accessed through Prisma</text>
+
+    <text x="795" y="250" font-size="17" font-weight="700">Spoonacular API</text>
+    <text x="795" y="274" font-size="13">recipe search and details</text>
+    <text x="795" y="294" font-size="12" fill="#475569">free-tier daily quota</text>
+  </g>
+
+  <g stroke="#475569" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <path d="M240 170 H343"/>
+    <path d="M585 150 L698 100"/>
+    <path d="M585 195 L698 245"/>
+  </g>
+
+  <g fill="#334155" font-size="12" text-anchor="middle">
+    <text x="292" y="160">HTTPS + JWT</text>
+    <text x="640" y="112" transform="rotate(-24 640 112)">Prisma</text>
+    <text x="646" y="242" transform="rotate(24 646 242)">HTTPS + API key</text>
+  </g>
+  <text x="30" y="330" font-size="11" fill="#64748b">The browser never calls Spoonacular directly; the key stays on the server.</text>
+</svg>
