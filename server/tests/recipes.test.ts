@@ -61,3 +61,40 @@ describe('GET /api/recipes/:id', () => {
     );
   });
 });
+
+describe('upstream (Spoonacular) error handling', () => {
+  const quotaBody = { status: 'failure', code: 402, message: 'Your daily points limit has been reached.' };
+
+  it('search maps an exhausted quota to 429 instead of returning the upstream body as 200', async () => {
+    mockSpoonacular(quotaBody, 402);
+    const res = await api().get('/api/recipes/search').query({ query: 'pasta' });
+
+    expect(res.status).toBe(429);
+    expect(res.body.message).toBe('Recipe provider quota exceeded. Try again later.');
+    expect(res.body.results).toBeUndefined();
+  });
+
+  it('recipe details map an exhausted quota to 429', async () => {
+    mockSpoonacular(quotaBody, 402);
+    const res = await api().get('/api/recipes/716429');
+
+    expect(res.status).toBe(429);
+  });
+
+  it('recipe details pass a 404 through as "not found"', async () => {
+    mockSpoonacular({ status: 'failure', code: 404, message: 'not found' }, 404);
+    const res = await api().get('/api/recipes/1');
+
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe('Recipe not found');
+  });
+
+  it('other upstream failures become 500, never 502/503', async () => {
+    // The client treats 502/503 as a Render cold start and retries for ~55s.
+    mockSpoonacular({ status: 'failure' }, 503);
+    const res = await api().get('/api/recipes/search');
+
+    expect(res.status).toBe(500);
+    expect(res.body.message).toBe('Error fetching recipes');
+  });
+});

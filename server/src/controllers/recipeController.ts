@@ -6,6 +6,20 @@ const prisma = new PrismaClient();
 const SPOONACULAR_API_KEY = process.env.SPOONACULAR_API_KEY;
 const SPOONACULAR_BASE_URL = 'https://api.spoonacular.com';
 
+// Returns true if the upstream response was handled (an error was sent).
+// Never answer 502/503 here: the client treats those as a Render cold start and retries for ~55s.
+const rejectUpstreamError = (upstream: globalThis.Response, res: Response, fallbackMessage: string): boolean => {
+  if (upstream.ok) return false;
+  if (upstream.status === 402 || upstream.status === 429) {
+    res.status(429).json({ message: 'Recipe provider quota exceeded. Try again later.' });
+  } else if (upstream.status === 404) {
+    res.status(404).json({ message: 'Recipe not found' });
+  } else {
+    res.status(500).json({ message: fallbackMessage });
+  }
+  return true;
+};
+
 export const searchRecipes = async (req: Request, res: Response) => {
   try {
     const { query, cuisine, diet, number = 12 } = req.query;
@@ -20,6 +34,7 @@ export const searchRecipes = async (req: Request, res: Response) => {
     });
 
     const response = await fetch(`${SPOONACULAR_BASE_URL}/recipes/complexSearch?${params}`);
+    if (rejectUpstreamError(response, res, 'Error fetching recipes')) return;
     const data = await response.json();
 
     res.json(data);
@@ -35,6 +50,7 @@ export const getRecipeById = async (req: Request, res: Response) => {
     const response = await fetch(
       `${SPOONACULAR_BASE_URL}/recipes/${id}/information?apiKey=${SPOONACULAR_API_KEY}`
     );
+    if (rejectUpstreamError(response, res, 'Error fetching recipe')) return;
     const data = await response.json();
 
     res.json(data);
