@@ -244,7 +244,7 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 
 - **No client tests.** Only the server has automated tests. The cold-start retry in `client/src/services/api.ts` is not covered by any test.
 - **Docker setup relies on CI for verification.** The compose stack has not been run with Docker on the author's machine; the `docker` CI job is the check. Locally, the production image's steps (production-only install, `prisma generate`, `migrate deploy`, start from `dist/`) were reproduced without a container.
-- **Validation is partial.** Auth and meal plan inputs are validated. `POST /api/recipes/favorites/toggle` and the Spoonacular query parameters (`number`, `query`, `cuisine`, `diet`) are not, so a bad `recipeId` there still ends in `500`. There is no rate limiting on login or register.
+- **Validation is partial.** Auth and meal plan inputs are validated. `POST /api/recipes/favorites/toggle` and the Spoonacular query parameters (`number`, `query`, `cuisine`, `diet`) are not, so a missing or non-numeric `recipeId` there still ends in `500`. There is no rate limiting on login or register.
 - **Favorites are not unique per user and recipe.** There is no unique constraint on `(userId, recipeId)`, so concurrent toggles could create duplicate rows. Adding one needs a migration that first removes duplicates from the production database.
 - **Unused columns.** `MealPlan.recipeTitle` and `MealPlan.recipeImage` exist in the database and schema but no code uses them.
 - **Shopping list.** Checked state is stored in `localStorage` under the ingredient name, shared by every account on that browser. Ingredient amounts are summed without unit conversion.
