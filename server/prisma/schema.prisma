@@ -27,6 +27,9 @@ model MealPlan {
   recipeId  Int
   createdAt DateTime @default(now())
 
+  recipeTitle String @default("")
+  recipeImage String @default("")
+
   user User @relation(fields: [userId], references: [id])
 }
 
