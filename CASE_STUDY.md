@@ -1,6 +1,6 @@
 # MealMuse: case study notes
 
-Facts for a portfolio write-up. Everything below was checked against the code in this repository. Items marked `TODO(author)` are things only the author knows and must be filled in or deleted before publishing.
+Facts for a portfolio write-up. Everything below was checked against the code in this repository. Statements about motivation and about which alternatives were considered are the author's own.
 
 Live demo: https://mealmuserecipe.vercel.app. Source: https://github.com/vukasinriznic/mealmuse. See [README.md](README.md) for setup and the full API table. Diagrams: [docs/architecture.svg](docs/architecture.svg), [docs/er-diagram.svg](docs/er-diagram.svg).
 
@@ -8,7 +8,7 @@ Live demo: https://mealmuserecipe.vercel.app. Source: https://github.com/vukasin
 
 Planning a week of meals and then writing the shopping list by hand is repetitive. MealMuse lets a signed-in user search recipes (Spoonacular), save favorites, place recipes into a Monday to Sunday grid with Breakfast, Lunch and Dinner slots, and get a shopping list generated from that week's plan.
 
-TODO(author): one sentence on why you built it (personal need, learning goal, target user).
+Why I built it: planning meals and writing the shopping list are repetitive chores, so I wanted to automate them, and to practice React, Express and Prisma on a real problem along the way.
 
 ## Architecture
 
@@ -32,31 +32,28 @@ Three tables, three migrations (`init`, `add_recipe_info_to_mealplan`, `favorite
 
 ## Key technical decisions
 
-The "alternative" in each item is the obvious option that was not taken. TODO(author): confirm each one is something you actually weighed, and add the real reason if it differs.
+Where an item lists an alternative, it is one the author actually weighed. Decisions 1 and 4 list none.
 
 ### 1. Proxy Spoonacular through the API
 
 - **Chosen:** the browser calls `/api/recipes/*` and the server adds the Spoonacular key.
-- **Alternative:** call Spoonacular directly from the React app.
 - **Why:** a key in the client bundle is public. **Cost:** every recipe view is a live upstream call, so the free quota is the main scaling limit, and there was no caching (still none).
 
 ### 2. Store recipe IDs, not recipe content
 
 - **Chosen:** `MealPlan` and `Favorite` keep only `recipeId`; titles, images and ingredients are fetched when needed.
-- **Alternative:** copy the recipe title and image into the row. The second migration added `recipeTitle` and `recipeImage` for this, but the code never adopted it.
+- **Alternative:** copy the recipe title and image into the row. The second migration added `recipeTitle` and `recipeImage` to avoid a Spoonacular call for every planned recipe, but the code was never connected to them, so they stay unused.
 - **Why:** nothing to keep in sync and a small schema. **Cost:** the favorites page makes one upstream request per favorite, the meal plan page one per distinct recipe, and the shopping list fetches every recipe in the week.
 
 ### 3. Handle Render's cold start in the client
 
 - **Chosen:** an Axios response interceptor retries and a banner tells the user the server is starting (details below).
-- **Alternative:** a paid Render plan or a scheduled ping to keep the service awake.
-- **Why:** no extra cost for a portfolio project. **Cost:** the first request after idle can take 25 to 50 seconds, and the retry applies to every method, including POST.
-- TODO(author): confirm whether you considered a keep-alive ping or a paid plan.
+- **Alternative:** a scheduled keep-alive ping or a paid Render plan. I considered both.
+- **Why:** I did not use a ping because Ancora, TahoService and MealMuse share the same monthly free-hour allowance on Render (750 h), and Ancora and TahoService already use daily wake windows, so a third ping would exceed the limit. I did not take a paid plan because this is a portfolio project. **Cost:** the first request after idle can take 25 to 50 seconds, and the retry applies to every method, including POST.
 
 ### 4. Zod validation and integration tests against real PostgreSQL
 
 - **Chosen:** Zod schemas as route middleware; Vitest and Supertest against a real PostgreSQL database, with only the Spoonacular HTTP call mocked.
-- **Alternative:** mock Prisma in unit tests.
 - **Why:** the risks here are in queries, constraints and per-user filtering, which a mocked Prisma cannot show. **Cost:** tests need a running PostgreSQL and take a few seconds longer.
 - **Check that the tests bite:** temporarily removing the `userId` filter from the meal plan delete query made the "cannot delete another user's entry" test fail. The filter was already correct in the code; the test now guards it.
 
@@ -104,8 +101,6 @@ As of this repository state:
 | Measured cold start | about 25 to 50 s (Render free plan) |
 | Warm login response (invalid credentials) | about 640 ms |
 | JWT lifetime / bcrypt cost | 7 days / 10 |
-
-TODO(author), only if you can measure or state them truthfully: number of registered users, Spoonacular daily quota of your plan, warm latency of the search endpoint, time spent on the project, Lighthouse scores.
 
 ## What I would do differently
 
