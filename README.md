@@ -11,6 +11,22 @@ The demo has two caveats you should know about before opening it:
 - **Cold start.** The backend runs on Render's free plan, which suspends the service after about 15 minutes of inactivity. The first request after that takes roughly 25 to 50 seconds (measured). The client retries during the wake-up and shows a "starting the server" banner (see [Cold-start handling](#cold-start-handling)).
 - **Spoonacular quota.** Recipe data comes from the free tier of the Spoonacular API. When its daily quota is used up, the API answers `429` for search and recipe details and the app shows an error message instead of recipes, until the quota resets. Registration, login and the data stored in the database keep working.
 
+## Screenshots
+
+Taken from the running app, so the interface can be seen even when the live demo is asleep or out of Spoonacular quota.
+
+![Recipe search results for "meat" with favorite buttons](docs/search.png)
+
+Recipe search. Results come from Spoonacular through the API; the heart on each card toggles a favorite.
+
+![Weekly meal plan grid with Breakfast, Lunch and Dinner rows](docs/planner.png)
+
+Meal planner. A Monday to Sunday grid with Breakfast, Lunch and Dinner slots; each planned recipe can be removed with the trash icon.
+
+![Shopping list with progress counter and unchecked ingredients](docs/shopping-list.png)
+
+Shopping list. Ingredients are collected from the recipes planned for the current week, with a progress counter and a check-off per item.
+
 ## Tech stack
 
 | Layer | Technology |
@@ -247,7 +263,7 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 - **Zod validation as route middleware.** Validation lives in `server/src/validation` and `middleware/validate.ts`, so controllers stay unchanged. Login deliberately validates less than register (non-empty strings only), so accounts created before validation existed can still sign in. Register caps passwords at 72 characters because bcrypt ignores everything after 72 bytes.
 - **Integration tests on a real PostgreSQL instead of mocking Prisma.** Slower than mocks (a few seconds per run) but they exercise the real queries, constraints and migrations. Only the Spoonacular HTTP call is mocked.
 - **Upstream errors avoid 502/503.** The client treats 502/503 as a Render cold start and retries for about 55 seconds, so Spoonacular failures are mapped to 429, 404 or 500 instead.
-- **Retry in the client for cold starts.** No paid hosting tier or keep-alive pinger needed. See the trade-offs above.
+- **Retry in the client for cold starts.** No paid hosting tier or keep-alive pinger needed. A keep-alive ping was considered and not used: the author runs other projects on Render's free plan that share the same monthly free-hour allowance (750 h) and already use daily wake windows, so a third always-on ping would exceed it. A paid plan was not chosen because this is a portfolio project. See the trade-offs above.
 
 ## Known limitations
 
@@ -255,7 +271,7 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 - **Docker setup relies on CI for verification.** The compose stack has not been run with Docker on the author's machine; the `docker` CI job is the check. Locally, the production image's steps (production-only install, `prisma generate`, `migrate deploy`, start from `dist/`) were reproduced without a container.
 - **Validation covers the HTTP inputs only.** There is no rate limiting on login or register, and no email verification, so any well-formed email can be registered.
 - **The favorites unique index is not applied to production yet.** The migration is in the repository and verified on a scratch database seeded with duplicates, but production still needs the duplicate check and the migration to be run by the owner. Until then the live database has no such constraint.
-- **Unused columns.** `MealPlan.recipeTitle` and `MealPlan.recipeImage` exist in the database and schema but no code uses them.
+- **Unused columns.** `MealPlan.recipeTitle` and `MealPlan.recipeImage` exist in the database and schema but no code uses them. They were added to avoid a Spoonacular call per planned recipe, but the code was never connected to them.
 - **Shopping list.** Checked state is stored in `localStorage` under the ingredient name, shared by every account on that browser. Ingredient amounts are summed without unit conversion.
 - **Auth.** No token refresh, no automatic logout on `401`, and no password reset or email verification.
 - **CORS origins are hard-coded**, including several old Vercel preview URLs.
