@@ -115,7 +115,7 @@ Notes:
 - `recipeId` is an ID from Spoonacular, not a foreign key to a local table.
 - `mealType` is stored as a string. The API accepts only `Breakfast`, `Lunch` or `Dinner` (enforced by request validation, not by a database constraint).
 - Foreign keys are `ON DELETE RESTRICT`. There is no endpoint that deletes users.
-- `Favorite` has a unique index on `(userId, recipeId)`, added by migration `20261222120000_favorite_unique_user_recipe`. That migration first deletes duplicate rows (keeping the lowest `id`), so it must be applied to a production database deliberately; see [Deployment](#deployment).
+- `Favorite` has a unique index on `(userId, recipeId)`, added by migration `20261222120000_favorite_unique_user_recipe`. That migration first deletes duplicate rows (keeping the lowest `id`) and then creates the index. It has been applied to the production database by Render's start command; see [Deployment](#deployment).
 - `MealPlan` also has `recipeTitle` and `recipeImage` (text, default empty), added by the second migration. They are declared in `schema.prisma` so the schema matches the migrations, but no code reads or writes them yet.
 
 ## API
@@ -160,7 +160,7 @@ sequenceDiagram
 
 ## Running locally
 
-Prerequisites: Node.js 18 or newer, PostgreSQL (or Docker), and a Spoonacular API key.
+Prerequisites: Node.js 22.12 or newer, PostgreSQL (or Docker), and a Spoonacular API key. The minimum comes from the dev dependencies, not from an `engines` field (neither `package.json` declares one): Vitest 5 in `server` requires `^22.12.0 || ^24.0.0 || >=26.0.0`, and Vite 8 (client build, and the Vitest toolchain) requires `^20.19.0 || >=22.12.0`. CI and the Docker image use Node 22.
 
 ```bash
 git clone https://github.com/vukasinriznic/mealmuse.git
@@ -213,7 +213,8 @@ npm test
 - `npm test` applies the migrations to the test database and truncates all tables before every test. It refuses to start if the database name does not contain `test`.
 - The Express `app` is imported directly (`server/src/app.ts`), so no port is opened.
 - The only mock is the HTTP boundary to Spoonacular (global `fetch`). Everything else, including Prisma and bcrypt, is real.
-- Covered: register and login (duplicate email, wrong password, no account enumeration), JWT claims, expiry and forged tokens, protected routes with and without a token, meal plan create/read/delete and isolation between users, favorites toggle and uniqueness under concurrent requests, input validation for auth, recipes and meal plan, and Spoonacular error mapping.
+- Covered: register and login (duplicate email, wrong password), JWT claims, expiry and forged tokens, protected routes with and without a token, meal plan create/read/delete and isolation between users, favorites toggle and uniqueness under concurrent requests, input validation for auth, recipes and meal plan, and Spoonacular error mapping.
+- Account existence: login does not reveal whether an account exists (an unknown email and a wrong password both return `400 Invalid credentials`), but register returns `400 User already exists` for a taken email, so an email's registration status can still be learned through register.
 - Not covered: the React client, and the cold-start retry logic in `client/src/services/api.ts`.
 
 ## Continuous integration
@@ -222,7 +223,7 @@ npm test
 
 - **client:** `npm run lint` and `npm run build`.
 - **server:** TypeScript type check (the server has no ESLint config) and `npm test` against a PostgreSQL service container.
-- **docker:** builds the image, starts the compose stack with `docker compose up --wait` (waits for the database and API health checks), then calls `/health` and registers a user through the running container.
+- **docker:** builds the image, starts the compose stack with `docker compose up --wait` (waits for the database and API health checks), then calls `/health` and registers a user through the running container. This job runs and passes on GitHub Actions (the stack has not been run with Docker on the author's machine, so the CI job is the verification). Locally, the production image's steps (production-only install, `prisma generate`, `migrate deploy`, start from `dist/`) were also reproduced without a container.
 
 ## Deployment
 
@@ -234,13 +235,13 @@ What the repository confirms:
   - Build command: `npm install && npx prisma generate && npm run build`
   - Start command: `npx prisma migrate deploy && node dist/index.js`
 
-  The start command applies pending migrations before the server starts, so a new migration reaches the production database automatically on deploy (the Render log shows the migrations being applied). Render does not use the `Dockerfile` (it is for the local compose setup and the CI smoke test).
+  The start command applies pending migrations before the server starts, so a new migration reaches the production database automatically on deploy (the Render log shows the migrations being applied). The `Favorite` unique migration was applied this way on deploy. Render does not use the `Dockerfile` (it is for the local compose setup and the CI smoke test).
 - **Environment variables on the server:** `DATABASE_URL`, `JWT_SECRET`, `SPOONACULAR_API_KEY`, optionally `PORT`.
 - **CORS:** allowed origins are hard-coded in `server/src/app.ts`. A new frontend domain requires a code change and redeploy.
 
 CI does not deploy anything and does not touch the production database. Deployments are triggered by the hosting platforms.
 
-Schema changes reach a database through `npx prisma migrate deploy`. On Render this runs on every start, so merging a new migration applies it to production on the next deploy. The `Favorite` unique migration deletes repeated rows of the same favorite (same user and recipe), keeping the oldest one, then creates the index. To see what it removes:
+Schema changes reach a database through `npx prisma migrate deploy`. On Render this runs on every start, so merging a new migration applies it to production on the next deploy. The `Favorite` unique migration has been applied to production that way. It deletes repeated rows of the same favorite (same user and recipe), keeping the oldest one, then creates the index. The query that finds such duplicates (none can exist once the index is in place):
 
 ```sql
 SELECT "userId", "recipeId", COUNT(*) FROM "Favorite" GROUP BY 1, 2 HAVING COUNT(*) > 1;
@@ -273,12 +274,10 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 ## Known limitations
 
 - **No client tests.** Only the server has automated tests. The cold-start retry in `client/src/services/api.ts` is not covered by any test.
-- **Docker setup relies on CI for verification.** The compose stack has not been run with Docker on the author's machine; the `docker` CI job is the check. Locally, the production image's steps (production-only install, `prisma generate`, `migrate deploy`, start from `dist/`) were reproduced without a container.
 - **Validation covers the HTTP inputs only.** There is no rate limiting on login or register, and no email verification, so any well-formed email can be registered.
-- **The favorites unique index is not on production until this change is deployed.** The migration is in the repository and verified on a scratch database seeded with duplicates; it will be applied by the Render start command on the next deploy. It has not been run against the production database yet.
 - **Unused columns.** `MealPlan.recipeTitle` and `MealPlan.recipeImage` exist in the database and schema but no code uses them. They were added to avoid a Spoonacular call per planned recipe, but the code was never connected to them.
 - **Shopping list.** Checked state is stored in `localStorage` under the ingredient name, shared by every account on that browser. Ingredient amounts are summed without unit conversion.
-- **Auth.** No token refresh, no automatic logout on `401`, and no password reset or email verification.
+- **Auth.** No token refresh, no automatic logout on `401`, and no password reset or email verification. Register tells a caller whether an email is already taken.
 - **CORS origins are hard-coded**, including several old Vercel preview URLs.
 - **Cold start on the live demo** (see above) and **Spoonacular daily quota** (see above).
 

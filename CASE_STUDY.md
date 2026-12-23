@@ -84,7 +84,7 @@ Each was reproduced by a failing test (or, for the schema, by `prisma migrate di
 - `Favorite` had no uniqueness on `(userId, recipeId)`. Eight concurrent toggles for the same recipe left 4 rows in the test database in one run. A unique index fixes it; the repository contains the migration, which also deletes existing duplicates.
 - The favorites toggle raced with itself. Two concurrent requests could both find the same favorite and both call `delete()`; the second threw Prisma `P2025` (record not found) and the API answered 500. The concurrency test written for the unique index passed in the first local test run but failed in CI, because it only fails when the requests interleave. Running it 20 times locally reproduced it (16 of 20 runs failed, every logged error was `P2025`). The delete is now `deleteMany`, which is idempotent, and a second test runs 10 rounds of 20 concurrent toggles: it fails on the old code with 500s and passed 20 of 20 repeated runs after the fix.
 
-**Not yet true in production:** the unique-index migration has been verified only on local scratch and test databases. It has not been run against the live database yet; Render's start command runs `prisma migrate deploy`, so it will be applied on the first deploy after this change. It deletes only repeated rows of the same favorite and keeps the oldest.
+The unique-index migration was verified on local scratch and test databases, then applied to the production database by Render's start command (`prisma migrate deploy`) when the change was deployed. It deletes only repeated rows of the same favorite and keeps the oldest.
 
 Already correct and unchanged: deleting a meal plan entry checks that it belongs to the caller.
 
@@ -95,7 +95,7 @@ As of this repository state:
 | Fact | Value |
 |---|---|
 | HTTP routes | 10 (9 under `/api` plus `/health`) |
-| Tables / migrations | 3 / 3 (the third is applied to production on the next deploy) |
+| Tables / migrations | 3 / 3 (all applied to production) |
 | Server integration tests | 99 in 7 files, run against PostgreSQL |
 | Client tests | 0 |
 | Retry schedule for cold start | 6 retries, about 55 s total |
