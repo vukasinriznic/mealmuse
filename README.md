@@ -229,13 +229,18 @@ npm test
 What the repository confirms:
 
 - **Client:** deployed on Vercel. `client/vercel.json` rewrites all routes to `index.html` for the SPA. The production API URL is set in `client/.env.production` (`VITE_API_URL`).
-- **Server:** deployed on Render (free plan). The service's build and start commands are configured in Render, not in this repository. `package.json` provides `npm run build` (`tsc`) and `npm run start` (`node dist/index.js`). The `Dockerfile` also applies migrations (`prisma migrate deploy`) before starting; whether Render uses it is not recorded in the repository.
+- **Server:** deployed on Render (free plan) as a Node web service, configured in the Render dashboard (not in this repository):
+  - Root directory: `server`
+  - Build command: `npm install && npx prisma generate && npm run build`
+  - Start command: `node dist/index.js`
+
+  Neither command runs `prisma migrate deploy`, so a deploy does not change the database schema. Render does not use the `Dockerfile` (it is for the local compose setup and the CI smoke test).
 - **Environment variables on the server:** `DATABASE_URL`, `JWT_SECRET`, `SPOONACULAR_API_KEY`, optionally `PORT`.
 - **CORS:** allowed origins are hard-coded in `server/src/app.ts`. A new frontend domain requires a code change and redeploy.
 
 CI does not deploy anything and does not touch the production database. Deployments are triggered by the hosting platforms.
 
-Schema changes reach a database through `npx prisma migrate deploy`. For the live database that is a deliberate manual step; the `Favorite` unique migration deletes duplicate rows, so check for them first:
+Schema changes reach a database only through `npx prisma migrate deploy`, run manually with the target `DATABASE_URL` (Render does not run it). Run it after the code is deployed; code that does not yet have the `Favorite` unique index in the database keeps working, it just lacks the constraint. The `Favorite` unique migration deletes repeated rows of the same favorite (same user and recipe), keeping the oldest one. To see what it would remove first:
 
 ```sql
 SELECT "userId", "recipeId", COUNT(*) FROM "Favorite" GROUP BY 1, 2 HAVING COUNT(*) > 1;
