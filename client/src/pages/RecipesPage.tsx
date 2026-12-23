@@ -20,7 +20,7 @@ const RecipesPage = () => {
     try {
       const res = await searchRecipes({ query, cuisine, diet, number: 12 });
       setRecipes(res.data.results || []);
-    } catch (error) {
+    } catch {
       toast.error('Error fetching recipes');
     } finally {
       setLoading(false);
@@ -42,7 +42,7 @@ const RecipesPage = () => {
         }
         return next;
       });
-    } catch (error) {
+    } catch {
       toast.error('Error updating favorites');
     }
   };
@@ -55,7 +55,7 @@ const RecipesPage = () => {
         const randomQuery = queries[Math.floor(Math.random() * queries.length)];
         const res = await searchRecipes({ query: randomQuery, number: 12 });
         setRecipes(res.data.results || []);
-        } catch (error) {
+        } catch {
         console.error('Error loading popular recipes');
         } finally {
         setLoading(false);

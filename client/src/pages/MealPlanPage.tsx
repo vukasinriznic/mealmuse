@@ -55,7 +55,7 @@ const MealPlanPage = () => {
 
       setRecipeNames(names);
       setRecipeImages(images);
-    } catch (error) {
+    } catch {
       toast.error('Error loading meal plan');
     }
   };
@@ -70,7 +70,7 @@ const MealPlanPage = () => {
     try {
       const res = await searchRecipes({ query: recipeQuery, number: 6 });
       setSearchResults(res.data.results || []);
-    } catch (error) {
+    } catch {
       toast.error('Error searching recipes');
     } finally {
       setLoading(false);
@@ -89,7 +89,7 @@ const MealPlanPage = () => {
       setSearchResults([]);
       setRecipeQuery('');
       loadMealPlan();
-    } catch (error) {
+    } catch {
       toast.error('Error adding to meal plan');
     }
   };
@@ -99,7 +99,7 @@ const MealPlanPage = () => {
       await removeFromMealPlan(id);
       toast.success('Removed from meal plan');
       loadMealPlan();
-    } catch (error) {
+    } catch {
       toast.error('Error removing meal');
     }
   };

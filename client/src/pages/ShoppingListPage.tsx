@@ -65,7 +65,7 @@ const ShoppingListPage = () => {
       }, []);
 
       setIngredients(merged);
-    } catch (error) {
+    } catch {
       toast.error('Error loading shopping list');
     } finally {
       setLoading(false);

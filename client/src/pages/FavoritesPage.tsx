@@ -17,7 +17,7 @@ const FavoritesPage = () => {
       const recipePromises = favoriteIds.map((id: number) => getRecipeById(id));
       const recipeResults = await Promise.all(recipePromises);
       setRecipes(recipeResults.map((r) => r.data));
-    } catch (error) {
+    } catch {
       toast.error('Error loading favorites');
     } finally {
       setLoading(false);
@@ -34,7 +34,7 @@ const FavoritesPage = () => {
       await toggleFavorite(recipeId);
       toast.success('Removed from favorites');
       setRecipes(recipes.filter((r) => r.id !== recipeId));
-    } catch (error) {
+    } catch {
       toast.error('Error removing favorite');
     }
   };
