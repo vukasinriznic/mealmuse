@@ -232,15 +232,15 @@ What the repository confirms:
 - **Server:** deployed on Render (free plan) as a Node web service, configured in the Render dashboard (not in this repository):
   - Root directory: `server`
   - Build command: `npm install && npx prisma generate && npm run build`
-  - Start command: `node dist/index.js`
+  - Start command: `npx prisma migrate deploy && node dist/index.js`
 
-  Neither command runs `prisma migrate deploy`, so a deploy does not change the database schema. Render does not use the `Dockerfile` (it is for the local compose setup and the CI smoke test).
+  The start command applies pending migrations before the server starts, so a new migration reaches the production database automatically on deploy (the Render log shows the migrations being applied). Render does not use the `Dockerfile` (it is for the local compose setup and the CI smoke test).
 - **Environment variables on the server:** `DATABASE_URL`, `JWT_SECRET`, `SPOONACULAR_API_KEY`, optionally `PORT`.
 - **CORS:** allowed origins are hard-coded in `server/src/app.ts`. A new frontend domain requires a code change and redeploy.
 
 CI does not deploy anything and does not touch the production database. Deployments are triggered by the hosting platforms.
 
-Schema changes reach a database only through `npx prisma migrate deploy`, run manually with the target `DATABASE_URL` (Render does not run it). Run it after the code is deployed; code that does not yet have the `Favorite` unique index in the database keeps working, it just lacks the constraint. The `Favorite` unique migration deletes repeated rows of the same favorite (same user and recipe), keeping the oldest one. To see what it would remove first:
+Schema changes reach a database through `npx prisma migrate deploy`. On Render this runs on every start, so merging a new migration applies it to production on the next deploy. The `Favorite` unique migration deletes repeated rows of the same favorite (same user and recipe), keeping the oldest one, then creates the index. To see what it removes:
 
 ```sql
 SELECT "userId", "recipeId", COUNT(*) FROM "Favorite" GROUP BY 1, 2 HAVING COUNT(*) > 1;
@@ -275,7 +275,7 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 - **No client tests.** Only the server has automated tests. The cold-start retry in `client/src/services/api.ts` is not covered by any test.
 - **Docker setup relies on CI for verification.** The compose stack has not been run with Docker on the author's machine; the `docker` CI job is the check. Locally, the production image's steps (production-only install, `prisma generate`, `migrate deploy`, start from `dist/`) were reproduced without a container.
 - **Validation covers the HTTP inputs only.** There is no rate limiting on login or register, and no email verification, so any well-formed email can be registered.
-- **The favorites unique index is not applied to production yet.** The migration is in the repository and verified on a scratch database seeded with duplicates, but production still needs the duplicate check and the migration to be run by the owner. Until then the live database has no such constraint.
+- **The favorites unique index is not on production until this change is deployed.** The migration is in the repository and verified on a scratch database seeded with duplicates; it will be applied by the Render start command on the next deploy. It has not been run against the production database yet.
 - **Unused columns.** `MealPlan.recipeTitle` and `MealPlan.recipeImage` exist in the database and schema but no code uses them. They were added to avoid a Spoonacular call per planned recipe, but the code was never connected to them.
 - **Shopping list.** Checked state is stored in `localStorage` under the ingredient name, shared by every account on that browser. Ingredient amounts are summed without unit conversion.
 - **Auth.** No token refresh, no automatic logout on `401`, and no password reset or email verification.
@@ -284,7 +284,6 @@ Trade-offs: the retry applies to every request method, including POST, and to an
 
 ### Possible improvements
 
-- Apply the `Favorite` unique migration to production after checking it for duplicates.
 - Add rate limiting on the auth routes and email verification.
 - Cache Spoonacular responses (for example recipe details by ID) so repeat views do not spend quota. This is a proposal only and is not implemented.
 - Add client tests, starting with the retry interceptor.

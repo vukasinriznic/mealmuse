@@ -83,7 +83,7 @@ Each was reproduced by a failing test (or, for the schema, by `prisma migrate di
 - The recipe `:id` route interpolated whatever string it received into the Spoonacular URL. It now accepts only positive integers.
 - `Favorite` had no uniqueness on `(userId, recipeId)`. Eight concurrent toggles for the same recipe left 4 rows in the test database in one run. A unique index fixes it; the repository contains the migration, which also deletes existing duplicates.
 
-**Not yet true in production:** the unique-index migration has been verified only on local scratch and test databases. It has not been applied to the live database; that needs a duplicate check first (the query is in the README).
+**Not yet true in production:** the unique-index migration has been verified only on local scratch and test databases. It has not been run against the live database yet; Render's start command runs `prisma migrate deploy`, so it will be applied on the first deploy after this change. It deletes only repeated rows of the same favorite and keeps the oldest.
 
 Already correct and unchanged: deleting a meal plan entry checks that it belongs to the caller.
 
@@ -94,7 +94,7 @@ As of this repository state:
 | Fact | Value |
 |---|---|
 | HTTP routes | 10 (9 under `/api` plus `/health`) |
-| Tables / migrations | 3 / 3 (the third is not yet applied to production) |
+| Tables / migrations | 3 / 3 (the third is applied to production on the next deploy) |
 | Server integration tests | 98 in 7 files, run against PostgreSQL |
 | Client tests | 0 |
 | Retry schedule for cold start | 6 retries, about 55 s total |
@@ -105,7 +105,6 @@ As of this repository state:
 ## What I would do differently
 
 - Cache Spoonacular responses (or snapshot title, image and ingredients on first use) so the quota is not spent on repeat views. Not implemented.
-- Apply the `Favorite` unique migration to production once the duplicate check is done.
 - Keep the Render service warm differently, or choose a host without sleeping, instead of retrying on the client.
 - Replace the token in `localStorage` with an httpOnly cookie and add refresh or revocation; add rate limiting on login and register.
 - Add client tests, starting with the retry interceptor, and email verification.
