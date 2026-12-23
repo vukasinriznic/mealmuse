@@ -69,7 +69,9 @@ export const toggleFavorite = async (req: AuthRequest, res: Response) => {
     });
 
     if (existing) {
-      await prisma.favorite.delete({ where: { id: existing.id } });
+      // deleteMany is idempotent: a concurrent request may already have removed the row,
+      // and delete() would throw P2025 (record not found) and turn that into a 500.
+      await prisma.favorite.deleteMany({ where: { id: existing.id } });
       return res.json({ message: 'Removed from favorites' });
     }
 

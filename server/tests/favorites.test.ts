@@ -59,6 +59,25 @@ describe('favorites uniqueness', () => {
     expect(await prisma.favorite.count({ where: { userId: user.id, recipeId: 42 } })).toBeLessThanOrEqual(1);
   });
 
+  it('never answers 5xx when many concurrent toggles race over several rounds', async () => {
+    const { token, user } = await registerUser();
+
+    // Start each round from a state where the favorite exists, so that concurrent
+    // requests race on deleting it (a plain delete() would throw P2025 here).
+    for (let round = 0; round < 10; round++) {
+      await prisma.favorite.createMany({
+        data: [{ userId: user.id, recipeId: 42 }],
+        skipDuplicates: true,
+      });
+
+      const responses = await Promise.all(Array.from({ length: 20 }, () => toggle(token, 42)));
+
+      const statuses = responses.map((r) => r.status);
+      expect(statuses.filter((s) => s >= 500), `round ${round}: ${statuses.join(',')}`).toEqual([]);
+      expect(await prisma.favorite.count({ where: { userId: user.id, recipeId: 42 } })).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('rejects a duplicate row at the database level', async () => {
     const { user } = await registerUser();
     await prisma.favorite.create({ data: { userId: user.id, recipeId: 7 } });
